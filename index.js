@@ -495,7 +495,7 @@ function parseCoordLine(value, label) {
   return {x:parts[0],y:parts[1],z:parts[2]};
 }
 function parseCoordLines(value, label) {
-  const lines = String(value || '').split(/\\r?\\n/).map(x => x.trim()).filter(Boolean);
+  const lines = String(value || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean);
   if (!lines.length) throw new Error('Provide at least one ' + label.toLowerCase() + ' coordinate.');
   if (lines.length > 20) throw new Error('Maximum 20 ' + label.toLowerCase() + ' coordinates are allowed.');
   const seen = new Set();
@@ -513,7 +513,7 @@ document.getElementById('startBuildBtn').onclick = async () => {
   try {
     const values = ['buildX','buildY','buildZ'];
     if (values.some(id => document.getElementById(id).value.trim() === '')) throw new Error('Fill in the three build anchor coordinates.');
-    const materialChests = document.getElementById('materialChests').value.split(/\\r?\\n/).map(x=>x.trim()).filter(Boolean).map((x,i)=>parseCoordLine(x,'Material chest line '+(i+1)));
+    const materialChests = document.getElementById('materialChests').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean).map((x,i)=>parseCoordLine(x,'Material chest line '+(i+1)));
     const toolsChests = parseCoordLines(document.getElementById('toolsChests').value,'Tools chest');
     const temporaryChests = parseCoordLines(document.getElementById('tempChests').value,'Temporary-block chest');
     status.textContent = 'Preparing tools, checking chests and clearing the footprint…';
