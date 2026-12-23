@@ -234,9 +234,11 @@ button:hover{filter:brightness(1.1)}button:disabled{opacity:.45;cursor:not-allow
 
 <section id="login">
 <p>Sign in with your dashboard password.</p>
-<input id="password" type="password" autocomplete="current-password" placeholder="Dashboard password">
-<button id="loginBtn" type="button">Sign in</button>
-<p id="loginError" class="error"></p>
+<form id="loginForm" autocomplete="on">
+<input id="password" name="password" type="password" autocomplete="current-password" placeholder="Dashboard password" required>
+<button id="loginBtn" type="submit">Sign in</button>
+</form>
+<p id="loginError" class="error" role="status" aria-live="polite"></p>
 </section>
 
 <section id="panel" class="hidden">
@@ -369,29 +371,32 @@ async function refresh() {
   }
 }
 
-document.getElementById('loginBtn').onclick = async () => {
-  const el = document.getElementById('loginError');
-  el.textContent = '';
+document.getElementById('loginForm').addEventListener('submit', async (event) => {
+  event.preventDefault();
+
+  const button = document.getElementById('loginBtn');
+  const error = document.getElementById('loginError');
+  const password = document.getElementById('password').value;
+
+  error.textContent = 'Signing in…';
+  button.disabled = true;
+  button.textContent = 'Signing in…';
 
   try {
-    const password = document.getElementById('password').value;
-    if (!password) {
-      el.textContent = 'Enter your dashboard password.';
-      return;
-    }
     await api('/api/login', {
       method: 'POST',
       body: JSON.stringify({ password })
     });
+
     document.getElementById('password').value = '';
+    error.textContent = '';
     showPanel();
   } catch (e) {
-    el.textContent = e.message;
+    error.textContent = e.message || 'Sign in failed. Check the Render logs.';
+  } finally {
+    button.disabled = false;
+    button.textContent = 'Sign in';
   }
-};
-
-document.getElementById('password').addEventListener('keydown', e => {
-  if (e.key === 'Enter') document.getElementById('loginBtn').click();
 });
 
 document.getElementById('connectBtn').onclick = async () => {
