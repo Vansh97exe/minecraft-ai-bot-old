@@ -17,7 +17,3 @@ AUTO_EAT=true
 AUTO_ARMOR=true
 NODE_ENV=production
 LOG_LEVEL=info
-
-VIEWER_ENABLED=false
-VIEWER_PORT=3001
-VIEWER_PUBLIC_URL=https://3001-agrj2yhb5qnekqgeq2vwo33vea.instabox.tech
