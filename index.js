@@ -29,8 +29,9 @@ app.use(session({
   saveUninitialized: false,
   cookie: {
     httpOnly: true,
-    sameSite: 'strict',
-    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax',
+    // Render terminates HTTPS at its proxy; trust proxy is enabled above.
+    secure: 'auto',
     maxAge: 8 * 60 * 60 * 1000
   }
 }));
@@ -234,7 +235,7 @@ button:hover{filter:brightness(1.1)}button:disabled{opacity:.45;cursor:not-allow
 <section id="login">
 <p>Sign in with your dashboard password.</p>
 <input id="password" type="password" autocomplete="current-password" placeholder="Dashboard password">
-<button id="loginBtn">Sign in</button>
+<button id="loginBtn" type="button">Sign in</button>
 <p id="loginError" class="error"></p>
 </section>
 
@@ -317,6 +318,7 @@ const panel = document.getElementById('panel');
 async function api(path, options = {}) {
   const r = await fetch(path, {
     ...options,
+    credentials: 'same-origin',
     headers: {
       'Content-Type': 'application/json',
       ...(options.headers || {})
@@ -325,7 +327,10 @@ async function api(path, options = {}) {
 
   const d = await r.json().catch(() => ({}));
 
-  if (!r.ok) throw new Error(d.error || 'Request failed');
+  if (!r.ok) {
+    if (r.status === 401 && path !== '/api/login') showLogin();
+    throw new Error(d.error || "Request failed (" + r.status + ")");
+  }
   return d;
 }
 
@@ -369,18 +374,25 @@ document.getElementById('loginBtn').onclick = async () => {
   el.textContent = '';
 
   try {
+    const password = document.getElementById('password').value;
+    if (!password) {
+      el.textContent = 'Enter your dashboard password.';
+      return;
+    }
     await api('/api/login', {
       method: 'POST',
-      body: JSON.stringify({
-        password: document.getElementById('password').value
-      })
+      body: JSON.stringify({ password })
     });
-
+    document.getElementById('password').value = '';
     showPanel();
   } catch (e) {
     el.textContent = e.message;
   }
 };
+
+document.getElementById('password').addEventListener('keydown', e => {
+  if (e.key === 'Enter') document.getElementById('loginBtn').click();
+});
 
 document.getElementById('connectBtn').onclick = async () => {
   try {
@@ -563,7 +575,10 @@ app.post('/api/login', (req, res) => {
     if (err) return res.status(500).json({ error: 'Could not create session.' });
 
     req.session.authenticated = true;
-    res.json({ ok: true });
+    req.session.save((saveErr) => {
+      if (saveErr) return res.status(500).json({ error: 'Could not save dashboard session. Please try again.' });
+      res.json({ ok: true });
+    });
   });
 });
 
