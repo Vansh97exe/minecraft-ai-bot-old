@@ -47,7 +47,7 @@ function describe(specs) {
   return specs.map((s) => (s.optional ? `[${s.name}]` : `<${s.name}>`)).join(' ');
 }
 
-function createCommands({ bot, config, auth, sender, movement, navigation, mining, inventory, logger }) {
+function createCommands({ bot, config, auth, sender, movement, navigation, mining, inventory, builder, logger }) {
   const now = () => new Date().toISOString();
 
   // Find the owner's player entity. The owner must be in view for follow and come.
@@ -78,16 +78,8 @@ function createCommands({ bot, config, auth, sender, movement, navigation, minin
     sender.whisper(player, body);
   };
 
-  // Public answer for harmless status text.
-  const reply = (player, text, source) => {
-    if (source === 'whisper') {
-      replyPrivate(player, text);
-      return;
-    }
-    const body = clean(text).slice(0, 240);
-    sender.chat(body);
-    logger.debug(`Replied in public chat to ${player}: ${body}`);
-  };
+  // The bot never talks publicly or replies to non-owner players.
+  const reply = (_player, text) => replyPrivate(config.owner, text);
 
   // Stop a stranger from making the bot talk again and again.
   const lastRefusal = new Map();
@@ -102,6 +94,22 @@ function createCommands({ bot, config, auth, sender, movement, navigation, minin
   };
 
   const commands = [
+    {
+      name: 'tpa', needsAuth: true, usage: '!tpa', specs: [],
+      run: () => { bot.chat(`/tpa ${config.owner}`); replyPrivate(config.owner, `Sent a TPA request only to ${config.owner}.`); },
+    },
+    {
+      name: 'tpahere', needsAuth: true, usage: '!tpahere', specs: [],
+      run: () => { bot.chat(`/tpahere ${config.owner}`); replyPrivate(config.owner, `Sent a TPahere request only to ${config.owner}.`); },
+    },
+    {
+      name: 'accepttpa', needsAuth: true, usage: '!accepttpa', specs: [],
+      run: () => { bot.chat(`/tpaccept ${config.owner}`); replyPrivate(config.owner, `Sent an accept command restricted to ${config.owner}.`); },
+    },
+    {
+      name: 'tpacancel', needsAuth: true, usage: '!tpacancel', specs: [],
+      run: () => { bot.chat('/tpacancel'); replyPrivate(config.owner, 'Cancelled the bot outgoing teleport request, if one was pending.'); },
+    },
     {
       name: 'help',
       needsAuth: false,
@@ -439,15 +447,13 @@ function createCommands({ bot, config, auth, sender, movement, navigation, minin
     const command = byName.get(name);
     if (!command) {
       // Stay quiet in public chat for unknown input, so the bot is not noisy.
-      if (source === 'whisper') reply(player, `Unknown command. Send !help after login.`, source);
       return false;
     }
 
     // The name filter runs first, but it is not the security check.
     if (!auth.isOwnerName(player)) {
       // Someone else used a command word. Refuse in private, at most once per 5 s.
-      refuse(player, 'This bot only takes commands from its owner.');
-      logger.warn(`Command "${name}" from ${player} refused: not the owner name.`);
+      logger.warn(`Ignored command "${name}" from non-owner ${player}.`);
       return true;
     }
 
@@ -481,6 +487,7 @@ function createCommands({ bot, config, auth, sender, movement, navigation, minin
 
   function attach() {
     bot.on('chat', (username, message) => {
+      if (String(username).toLowerCase() !== String(config.owner).toLowerCase()) return;
       try {
         handle(username, message, 'chat');
       } catch (err) {
@@ -489,18 +496,15 @@ function createCommands({ bot, config, auth, sender, movement, navigation, minin
     });
 
     bot.on('whisper', (username, message) => {
-      try {
-        handle(username, message, 'whisper');
-      } catch (err) {
-        logger.error(`Whisper handler error: ${err && err.message ? err.message : err}`);
-      }
+      if (String(username).toLowerCase() !== String(config.owner).toLowerCase()) return;
+      try { handle(username, message, 'whisper'); }
+      catch (err) { logger.error(`Owner whisper handler error: ${err && err.message ? err.message : err}`); }
     });
 
     // Private messages arrive as "chat.type.text" with a whisper form too.
     // mineflayer emits them on 'whisper'. This listener keeps the log honest.
-    bot.on('message', (jsonMsg) => {
-      if (logger.debugEnabled) logger.debug(`Chat: ${jsonMsg.toString()}`);
-    });
+    // Intentionally do not log or relay chat/whisper content from players.
+
   }
 
   return { attach, handle, commands, clean, now };

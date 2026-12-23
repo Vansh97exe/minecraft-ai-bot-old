@@ -13,6 +13,9 @@ const { createMovement } = require('./movement');
 const { createNavigation } = require('./navigation');
 const { createInventory } = require('./inventory');
 const { createMining } = require('./mining');
+const { createBuilder } = require('./builder');
+const { createSurvival } = require('./survival');
+const { extractTeleportRequester } = require('./tpa-policy');
 
 const LEVELS = { debug: 0, info: 1, warn: 2, error: 3 };
 
@@ -90,6 +93,8 @@ function createBot(config, { logger = createLogger(config.logLevel) } = {}) {
   let navigation = null;
   let inventory = null;
   let mining = null;
+  let builder = null;
+  let survival = null;
   let commands = null;
 
   let connected = false;
@@ -118,7 +123,31 @@ function createBot(config, { logger = createLogger(config.logLevel) } = {}) {
   // AuthMeReloaded support for offline-mode servers. Only react to explicit
   // registration/login prompts. Never print or log the password.
   let authMeActionSent = false;
-  bot.on('messagestr', (message) => {
+  // TPA policy: only Vanshisdeadly may request a teleport to this bot.
+  // If the server announces a request from the owner, accept that request;
+  // all other requesters are never accepted. Bot-originated requests are
+  // issued only by the authenticated owner's !tpa / !tpahere commands.
+  const handledTpaMessages = new Map();
+  bot.on('messagestr', (message, position) => {
+    const line = String(message || '').replace(/\u00a7[0-9a-fk-or]/gi, '').trim();
+    // Only parse server/system chat for TPA notices; never auto-accept from a
+    // normal player chat line that could imitate a plugin announcement.
+    const requester = position === 0 ? null : extractTeleportRequester(line);
+    if (requester) {
+      const now = Date.now();
+      if (now - (handledTpaMessages.get(requester.toLowerCase()) || 0) > 5000) {
+        handledTpaMessages.set(requester.toLowerCase(), now);
+        if (requester.toLowerCase() === String(config.owner).toLowerCase()) {
+          logger.info(`Owner TPA request detected from ${requester}; accepting.`);
+          try { bot.chat(`/tpaccept ${config.owner}`); } catch (err) { logger.warn(`Could not accept owner TPA: ${err.message}`); }
+        } else {
+          logger.warn(`Ignored TPA request from non-owner ${requester}.`);
+          // Do not issue an unqualified /tpdeny: on some plugins that can deny
+          // a different player's queued request. The non-owner is never accepted.
+        }
+      }
+    }
+
     if (!config.authmePassword || authMeActionSent) return;
     const text = String(message || '');
     let action = null;
@@ -157,15 +186,13 @@ function createBot(config, { logger = createLogger(config.logLevel) } = {}) {
     });
     inventory = createInventory({ bot, logger });
     mining = createMining({
-      bot,
-      config,
-      navigation,
-      inventory,
-      logger,
-      // Mining results go to the owner in private.
+      bot, config, navigation, inventory, logger,
       report: (text) => sender.whisper(config.owner, text),
     });
-    commands = createCommands({ bot, config, auth, sender, movement, navigation, mining, inventory, logger });
+    builder = createBuilder({ bot, navigation, inventory, logger, report: (text) => sender.whisper(config.owner, text) });
+    survival = createSurvival({ bot, logger, report: (text) => sender.whisper(config.owner, text), autoEat: config.autoEat, autoArmor: config.autoArmor });
+    survival.start();
+    commands = createCommands({ bot, config, auth, sender, movement, navigation, mining, inventory, builder, logger });
     commands.attach();
 
     logger.info(`Owner commands are on. Owner name: ${config.owner}. Private commands need !auth first.`);
@@ -198,6 +225,8 @@ function createBot(config, { logger = createLogger(config.logLevel) } = {}) {
     clearConnectTimer();
     if (sweepTimer) clearInterval(sweepTimer);
     if (mining) mining.stop();
+    if (builder) builder.stop();
+    if (survival) survival.stop();
     if (navigation) navigation.stop();
     if (movement) movement.stopAll();
     sender.stop();
@@ -227,6 +256,8 @@ function createBot(config, { logger = createLogger(config.logLevel) } = {}) {
   bot.on('death', () => {
     logger.warn('The bot died.');
     if (mining) mining.stop();
+    if (builder) builder.stop();
+    if (survival) survival.stop();
     if (navigation) navigation.stop();
     if (movement) movement.stopAll();
   });
@@ -238,13 +269,15 @@ function createBot(config, { logger = createLogger(config.logLevel) } = {}) {
     clearConnectTimer();
     if (sweepTimer) clearInterval(sweepTimer);
     if (mining) mining.stop();
+    if (builder) builder.stop();
+    if (survival) survival.stop();
     if (navigation) navigation.stop();
     if (movement) movement.stopAll();
     sender.stop();
     try { bot.quit('shutdown'); } catch { /* ignore */ }
   };
 
-  return { bot, auth, getRuntime: () => ({ movement, navigation, inventory, mining, commands }), shutdown, logger };
+  return { bot, auth, getRuntime: () => ({ movement, navigation, inventory, mining, builder, survival, commands }), shutdown, logger };
 }
 
 module.exports = { createBot, createLogger, explainError };

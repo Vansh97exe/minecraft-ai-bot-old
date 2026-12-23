@@ -86,6 +86,8 @@ function loadConfig() {
     mineTimeoutMs: toInt('MINE_TIMEOUT_MS', 180000, { min: 15000, max: 900000 }),
     mineWalkTimeoutMs: toInt('MINE_WALK_TIMEOUT_MS', 20000, { min: 5000, max: 120000 }),
     connectTimeoutMs: toInt('CONNECT_TIMEOUT_MS', 30000),
+    autoEat: (process.env.AUTO_EAT || 'true').trim().toLowerCase() !== 'false',
+    autoArmor: (process.env.AUTO_ARMOR || 'true').trim().toLowerCase() !== 'false',
     logLevel,
   };
 

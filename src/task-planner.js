@@ -11,6 +11,7 @@ function createTaskPlanner({ bot, getRuntime, ownerName, report }) {
     const lower = text.toLowerCase();
     const runtime = getRuntime();
     if (!runtime || !bot.entity) throw new Error('Bot is not fully spawned yet.');
+    if (/\b(tpa|tpahere|tpaccept|tpdeny|teleport request)\b/i.test(lower)) throw new Error('Teleport requests and player-to-player teleport commands are disabled for this bot.');
 
     if (/^(stop|stop moving|cancel|cancel task|halt)(\s+please)?[.! ]*$/.test(lower)) {
       runtime.mining.stop(); runtime.navigation.stop(); runtime.movement.stopAll();

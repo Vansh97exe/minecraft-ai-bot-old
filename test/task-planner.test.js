@@ -40,3 +40,8 @@ test('unsupported or ambiguous tasks are rejected', async () => {
   const { planner } = fixture();
   await assert.rejects(planner.run('do something cool'), /did not understand/);
 });
+test('teleport-request commands are rejected', async () => {
+  const { planner } = fixture();
+  await assert.rejects(planner.run('tpahere Vanshisdeadly'), /Teleport requests/);
+  await assert.rejects(planner.run('tpaccept'), /Teleport requests/);
+});
